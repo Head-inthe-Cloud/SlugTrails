@@ -8,9 +8,9 @@ import numpy as np
 
 from slugtrails.paths import (
     MAP_LAYER_FILES,
+    gt_aligned_dir,
     gt_positions_path,
     load_recording_json,
-    recording_dir,
     scene_dir,
 )
 from slugtrails.view_map import load_segments_csv
@@ -65,11 +65,12 @@ def _segments_to_strips(segments: np.ndarray) -> list[np.ndarray]:
 def load_gt_transforms(
     root: Path, recording_id: str
 ) -> tuple[np.ndarray, np.ndarray]:
-    base = recording_dir(root, recording_id) / "gt_aligned"
+    """Load map-frame GT poses (prefer ``gt_aligned_camera`` for RGB frustum)."""
+    base = gt_aligned_dir(root, recording_id, prefer="camera")
     T = np.load(base / "trajectory_transforms.npy")
     ts = np.load(base / "trajectory_timestamps.npy")
     if len(T) != len(ts):
-        raise ValueError(f"gt length mismatch {len(T)} vs {len(ts)}")
+        raise ValueError(f"gt length mismatch {len(T)} vs {len(ts)} in {base}")
     return T, ts
 
 
@@ -88,9 +89,9 @@ def nearest_gt_index(timestamps_ns: np.ndarray, query_ts_ns: int) -> int:
 def look_yaw_xy(T_world: np.ndarray) -> float:
     """Planar look heading (rad) from camera optical axis (+Z) projected to XY.
 
-    Matches ``pose_to_ypr`` / paper floor-plan frustum: ``gt_aligned`` is Aria
-    ``T_world_camera``, +Z forward. (Old arrow put the fat base *behind* the
-    pose, which looked 180° wrong; FOV wedge opens *along* this yaw.)
+    Matches ``pose_to_ypr`` / paper floor-plan frustum: ``gt_aligned_camera``
+    is Aria ``T_world_camera``, +Z forward. (Old arrow put the fat base
+    *behind* the pose, which looked 180° wrong; FOV wedge opens *along* this yaw.)
     """
     fwd = np.asarray(T_world[:3, 2], dtype=np.float64)
     return float(np.arctan2(fwd[1], fwd[0]))
@@ -172,21 +173,25 @@ def log_static_map(root: Path, recording_id: str) -> str:
             static=True,
         )
 
-    gt_xy = np.load(gt_positions_path(root, recording_id))
-    if gt_xy.ndim == 2 and gt_xy.shape[0] >= 2 and gt_xy.shape[1] >= 2:
-        # Downsample a bit for thin polyline performance; keep shape.
-        xy = to_rerun_xy(gt_xy[:, :2].astype(np.float64))
-        if len(xy) > 4000:
-            xy = xy[:: max(1, len(xy) // 4000)]
-        rr.log(
-            "/map/gt_trajectory",
-            rr.LineStrips2D(
-                [xy],
-                colors=GT_TRAJ_COLOR,
-                radii=GT_TRAJ_RADIUS,
-            ),
-            static=True,
-        )
+    gt_path = gt_positions_path(root, recording_id)
+    if gt_path.is_file():
+        gt_xy = np.load(gt_path)
+        if gt_xy.ndim == 2 and gt_xy.shape[0] >= 2 and gt_xy.shape[1] >= 2:
+            # Downsample a bit for thin polyline performance; keep shape.
+            xy = to_rerun_xy(gt_xy[:, :2].astype(np.float64))
+            if len(xy) > 4000:
+                xy = xy[:: max(1, len(xy) // 4000)]
+            rr.log(
+                "/map/gt_trajectory",
+                rr.LineStrips2D(
+                    [xy],
+                    colors=GT_TRAJ_COLOR,
+                    radii=GT_TRAJ_RADIUS,
+                ),
+                static=True,
+            )
+    else:
+        print(f"WARNING: no GT positions at {gt_path} — map traj skipped", flush=True)
 
     print(
         f"  map: stem={stem}, "

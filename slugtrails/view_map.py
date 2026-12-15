@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Official 2D floor-plan viewer for SlugTrails 1.0 (HF package layout).
+"""Official 2D floor-plan viewer for SlugTrails (HF package layout).
 
-View-only. Scene radio, per-layer CSV toggles, optional ``gt_aligned`` trajectory.
+View-only. Scene radio, per-layer CSV toggles, optional ``gt_aligned_camera`` trajectory.
 
 Usage (any cwd; pass --root unless the package sits at a default path)::
 
   python -m slugtrails.view_map
-  python -m slugtrails.view_map --root data/hf_package/slugtrails-1.0 --stem BE_2
+  python -m slugtrails.view_map --root data/hf_package/slugtrails-1.1 --stem BE_2
   python -m slugtrails.view_map --smoke   # headless load check
 """
 
@@ -39,8 +39,8 @@ LAYER_ORDER = (
     "columns",
     "stairs",
     "elevators",
-    "handrails",
     "half_walls",
+    "open_perimeter",
     "flor_other",
     "wall_column_elevator",
     "outline",
@@ -54,8 +54,8 @@ LAYER_COLORS: dict[str, str] = {
     "columns": "#7f7f7f",
     "stairs": "#9467bd",
     "elevators": "#8c564b",
-    "handrails": "#e377c2",
     "half_walls": "#ff7f0e",
+    "open_perimeter": "#e377c2",
     "flor_other": "#bcbd22",
     "wall_column_elevator": "#1f77b4",
     "outline": "#17becf",
@@ -69,8 +69,8 @@ DEFAULT_ON = {
     "columns": False,
     "stairs": False,
     "elevators": False,
-    "handrails": False,
     "half_walls": False,
+    "open_perimeter": False,
     "flor_other": False,
     "wall_column_elevator": False,
     "outline": True,
@@ -266,7 +266,7 @@ def run_viewer(
         0,
         0.5,
         "View-only · map meters\n"
-        "gt_trajectory = gt_aligned XY\n"
+        "gt_trajectory = gt_aligned_camera XY\n"
         "green○ start · purple□ end",
         fontsize=8,
         va="center",
@@ -391,14 +391,14 @@ def main(argv: Optional[list[str]] = None) -> int:
         "--root",
         type=Path,
         default=None,
-        help="SlugTrails 1.0 package root (default: data/hf_package/slugtrails-1.0)",
+        help="SlugTrails package root (default: data/hf_package/slugtrails-1.1)",
     )
     ap.add_argument("--stem", type=str, default=None, help="Initial scene stem")
     ap.add_argument(
         "--traj-downsample",
         type=int,
         default=30,
-        help="Keep every Nth gt_aligned pose (default 30 ≈ 1 Hz from 30 Hz)",
+        help="Keep every Nth gt_aligned_camera pose (default 30 ≈ 1 Hz from 30 Hz)",
     )
     ap.add_argument(
         "--smoke",

@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Rerun viewer for SlugTrails 1.0 — blurred RGB + MPS point cloud (+ closed traj).
+"""Rerun viewer for SlugTrails — blurred RGB + MPS point cloud (+ closed traj).
 
 Shortest path toward Aria Studio / ``viewer_mps``:
 
 1. Call Aria's ``log_mps_to_rerun`` with **no VRS** so it logs closed-loop
    trajectory + semidense points (same helpers Aria Studio uses).
-2. Stream **anonymized** ``camera-rgb_undistorted.mp4`` from the 1.0 package
+2. Stream **anonymized** ``camera-rgb_undistorted.mp4`` from the package
    (VRS is not public; stock Aria would show raw faces). Per-frame **frustum**
    uses the same Aria helpers as Studio: static ``Pinhole`` + ``log_camera_pose``,
    with intrinsics/extrinsics read from a **local** ``.vrs`` (images still blurred MP4).
@@ -18,7 +18,7 @@ Semidense points load from the package path
 Triple-view blueprint: **MPS** ``/world`` | **floor plan** ``/map`` | **video**
 ``/video``. Map CSVs skip ``half_walls`` / ``flor_other`` /
 ``wall_column_elevator`` / ``outline``; doors+windows colored; green thin
-``gt_aligned`` traj; orange camera triangle follows video time.
+``gt_aligned_camera`` traj; orange camera triangle follows video time.
 
 Usage::
 
@@ -257,12 +257,14 @@ def run(
             root, recording_id, explicit=pointcloud_npy
         )
 
-    print("SlugTrails Rerun viewer (Aria-style MPS + blurred 1.0 RGB)")
+    print("SlugTrails Rerun viewer (Aria-style MPS + blurred RGB)")
     print(f"  root:       {root}")
     print(f"  recording:  {recording_id}")
     print(f"  video:      {video}")
     print(f"  trajectory: {traj_csv}")
-    vrs_path = resolve_vrs_path(recording_id, aria_root=aria_root, explicit=vrs)
+    vrs_path = resolve_vrs_path(
+        recording_id, aria_root=aria_root, explicit=vrs, package_root=root
+    )
     print(f"  semidense:  {semidense or '(none)'}")
     print(f"  pointcloud: {npy_pcd or '(none)'}")
     print(f"  vrs (calib): {vrs_path or '(none)'}")
@@ -277,7 +279,7 @@ def run(
     # Mirror Aria ``viewer_mps.py``: init → serve/spawn → log_mps_to_rerun.
     # We pass ``rrd_output_path`` into log_mps so Aria's save path stays intact;
     # for desktop we spawn here (Aria does ``rr.spawn()`` after init).
-    rr.init("SlugTrails 1.0", spawn=(rrd_output is None and not web))
+    rr.init("SlugTrails 1.1", spawn=(rrd_output is None and not web))
     if web:
         rr.serve_web()
     elif rrd_output is None:
@@ -288,7 +290,10 @@ def run(
     send_map_blueprint(show_map=not skip_map, show_video=not skip_rgb)
     if not skip_map:
         log_static_map(root, recording_id)
-        gt_T, gt_ts = load_gt_transforms(root, recording_id)
+        try:
+            gt_T, gt_ts = load_gt_transforms(root, recording_id)
+        except FileNotFoundError as exc:
+            print(f"WARNING: map camera GT unavailable ({exc})", flush=True)
 
     # Same entry as Aria Studio / viewer_mps — no VRS (we log blurred RGB next).
     log_mps_to_rerun(

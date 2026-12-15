@@ -1,4 +1,4 @@
-"""SlugTrails 1.0 package layout helpers (HF tree or local staging copy)."""
+"""SlugTrails package layout helpers (HF tree or local staging copy)."""
 
 from __future__ import annotations
 
@@ -14,20 +14,22 @@ MAP_LAYER_FILES: dict[str, str] = {
     "columns": "columns.csv",
     "stairs": "stairs.csv",
     "elevators": "elevators.csv",
-    "handrails": "handrails.csv",
     "half_walls": "half_walls.csv",
+    "open_perimeter": "open_perimeter.csv",  # BE_1 in slugtrails-1.1
     "flor_other": "flor_other.csv",
     "wall_column_elevator": "wall_column_elevator.csv",
 }
 
 DEFAULT_ROOT_CANDIDATES = (
+    Path("data/hf_package/slugtrails-1.1"),
+    Path("slugtrails-1.1"),
     Path("data/hf_package/slugtrails-1.0"),
     Path("slugtrails-1.0"),
 )
 
 
 def resolve_package_root(root: Optional[Path] = None) -> Path:
-    """Return an existing SlugTrails 1.0 package root."""
+    """Return an existing SlugTrails package root (prefers 1.1)."""
     if root is not None:
         root = Path(root).expanduser().resolve()
         if not (root / "maps").is_dir():
@@ -38,8 +40,8 @@ def resolve_package_root(root: Optional[Path] = None) -> Path:
         if (p / "maps").is_dir():
             return p
     raise FileNotFoundError(
-        "Could not find SlugTrails 1.0 package. Pass --root "
-        "(e.g. data/hf_package/slugtrails-1.0 or an HF download dir)."
+        "Could not find SlugTrails package. Pass --root "
+        "(e.g. data/hf_package/slugtrails-1.1 or an HF download dir)."
     )
 
 
@@ -75,8 +77,37 @@ def recording_dir(root: Path, recording_id: str) -> Path:
     return root / "recordings" / recording_id
 
 
+def gt_aligned_dir(
+    root: Path,
+    recording_id: str,
+    *,
+    prefer: str = "camera",
+) -> Path:
+    """Resolve floor-plan GT folder (device / camera split).
+
+    Package layout (slugtrails-1.1)::
+      recordings/<id>/gt_aligned_camera/
+      recordings/<id>/gt_aligned_device/
+
+    Legacy single folder ``gt_aligned/`` is still accepted as a fallback.
+    ``prefer`` is ``\"camera\"`` (RGB / map frustum) or ``\"device\"`` (slam-left).
+    """
+    rec = recording_dir(root, recording_id)
+    order = (
+        ("gt_aligned_camera", "gt_aligned_device", "gt_aligned")
+        if prefer == "camera"
+        else ("gt_aligned_device", "gt_aligned_camera", "gt_aligned")
+    )
+    for name in order:
+        d = rec / name
+        if (d / "trajectory_positions.npy").is_file():
+            return d
+    # Prefer camera path in error messages even if missing.
+    return rec / (f"gt_aligned_{prefer}" if prefer in ("camera", "device") else "gt_aligned")
+
+
 def gt_positions_path(root: Path, recording_id: str) -> Path:
-    return recording_dir(root, recording_id) / "gt_aligned" / "trajectory_positions.npy"
+    return gt_aligned_dir(root, recording_id, prefer="camera") / "trajectory_positions.npy"
 
 
 def recordings_for_stem(root: Path, stem: str) -> list[str]:
@@ -146,11 +177,23 @@ def resolve_vrs_path(
     *,
     aria_root: Optional[Path] = None,
     explicit: Optional[Path] = None,
+    package_root: Optional[Path] = None,
 ) -> Optional[Path]:
-    """Local Aria ``.vrs`` for device/camera calibration (not shipped on HF 1.0)."""
+    """Resolve a ``.vrs`` for calibration / frustum.
+
+    Prefers the package file ``recordings/<id>/vrs/recording.vrs`` when
+    ``package_root`` is set, then ``SLUGTRAILS_ARIA_ROOT`` / ``aria_root``.
+    """
     if explicit is not None:
         p = Path(explicit).expanduser().resolve()
         return p if p.is_file() else None
+
+    if package_root is not None:
+        pkg = (
+            recording_dir(Path(package_root), recording_id) / "vrs" / "recording.vrs"
+        )
+        if pkg.is_file():
+            return pkg.resolve()
 
     import os
 
@@ -162,7 +205,6 @@ def resolve_vrs_path(
     )
     if env:
         candidates.append(Path(env).expanduser())
-    # Optional local Aria tree via SLUGTRAILS_ARIA_ROOT / SLUGTRAILS_RAW_DATA_ROOT
 
     prefix = recording_id.split("_")[0]  # BE, E2, PS
     for base in candidates:
@@ -240,7 +282,7 @@ def resolve_pointcloud_npy(
     explicit: Optional[Path] = None,
     processed_root: Optional[Path] = None,
 ) -> Optional[Path]:
-    """Optional ``pointcloud.npy`` (SlugTrails extract; not in HF 1.0)."""
+    """Optional ``pointcloud.npy`` (SlugTrails extract; not in the HF package)."""
     if explicit is not None:
         p = Path(explicit).expanduser().resolve()
         return p if p.is_file() else None
@@ -253,7 +295,7 @@ def resolve_pointcloud_npy(
     if proc is None:
         env = os.environ.get("SLUGTRAILS_PROCESSED_ROOT")
         proc = Path(env) if env else root.parent.parent / "processed"
-        # root = .../hf_package/slugtrails-1.0 → parent.parent = data/
+        # root = .../hf_package/slugtrails-1.1 → parent.parent = data/
         if not (Path(proc) / recording_id).is_dir():
             proc = Path("data/processed")
     p = Path(proc) / recording_id / "extracted" / "pointcloud.npy"
