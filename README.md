@@ -217,7 +217,9 @@ Cheng & Manduchi — *SlugTrails: An Egocentric Benchmark for Floor Plan Localiz
 
 ## License
 
-SlugTrails dataset and the code in this repository are released under
+The SlugTrails dataset is released under
+**[CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/)**.
+The code in this repository is released under
 **[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)** (see `LICENSE`).
 
 ---
